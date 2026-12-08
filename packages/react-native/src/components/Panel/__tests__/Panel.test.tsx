@@ -308,6 +308,55 @@ it("requires real blur capability rather than silently accepting an unblurred fa
   await expect(render(wrap({ overlayBlur: true }))).rejects.toThrow("backdropAdapter")
 })
 
+it("keeps the measured entry offscreen until the native window is shown on first open and reopen", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const runs: { target: number; finish?: (result: { finished: boolean }) => void }[] = []
+  jest.spyOn(Animated, "timing").mockImplementation((_value, config) => {
+    const run = {
+      target: config.toValue as number,
+      finish: undefined as ((result: { finished: boolean }) => void) | undefined,
+    }
+    runs.push(run)
+    return {
+      start: (finish) => {
+        run.finish = finish
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    }
+  })
+  const { rerender } = await render(wrap())
+  await layout(312)
+  expect(runs).toHaveLength(0)
+  expect(row()).toHaveStyle({ transform: [{ translateX: -312 }] })
+
+  await show()
+  expect(runs.map((run) => run.target)).toEqual([0])
+  const dismissed = row("panel-window").props.onDismiss
+  await rerender(wrap({ isOpen: false }))
+  const exit = runs.at(-1)!
+  expect(exit.target).toBe(1)
+  await act(() => exit.finish?.({ finished: true }))
+  if (Platform.OS === "ios") await act(() => dismissed())
+
+  await rerender(wrap())
+  await layout(312)
+  expect(runs.filter((run) => run.target === 0)).toHaveLength(1)
+  await show()
+  expect(runs.filter((run) => run.target === 0)).toHaveLength(2)
+})
+
+it("cancels an unshown panel without starting an exit or reviving a late entry", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const timing = jest.spyOn(Animated, "timing")
+  const { rerender } = await render(wrap())
+  const shown = row("panel-window").props.onShow
+  await layout(312)
+  await rerender(wrap({ isOpen: false }))
+  await act(() => shown())
+  expect(timing).not.toHaveBeenCalled()
+})
+
 it("uses measured signed translation and retires an interrupted exit callback", async () => {
   jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
   const runs: {
@@ -328,6 +377,7 @@ it("uses measured signed translation and retires an interrupted exit callback", 
   })
   const { rerender } = await render(wrap())
   await show()
+  await layout(0)
   expect(runs).toHaveLength(0)
   await layout(275)
   expect(row()).toHaveStyle({ transform: [{ translateX: -275 }] })

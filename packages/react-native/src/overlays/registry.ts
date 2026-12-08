@@ -85,6 +85,7 @@ export const createOverlayRegistry = () => {
       return {
         visible: phase === "presenting" || phase === "shown",
         mounted: phase !== "idle",
+        presented: phase === "shown",
         closing: phase === "closing",
         active: phase === "shown" && effective(id) && chain.at(-1) === id,
         covered: chain.includes(id) && chain.at(-1) !== id,

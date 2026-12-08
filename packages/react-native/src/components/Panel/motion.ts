@@ -1,8 +1,14 @@
 import { useEffect, useInsertionEffect, useLayoutEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Animated, Easing } from "react-native"
 
+import { useOverlay } from "../../overlays/useOverlay"
+
 export const useNativePanelMotion = (open: boolean, width: number | null) => {
   const [retained, setRetained] = useState(open)
+  const present = open || retained
+  const overlay = useOverlay(present, true)
+  // Modal.onShow confirms the measured surface can display the transition.
+  const canAnimate = overlay.presented && width !== null && width > 0
   const [progress] = useState(() => new Animated.Value(1))
   const [reduced, setReduced] = useState<boolean | null>(null)
   const live = useRef(true)
@@ -46,8 +52,8 @@ export const useNativePanelMotion = (open: boolean, width: number | null) => {
       if (live.current && generation.current === epoch && !committedOpen.current) setRetained(false)
     }
     if (reduced === null) return
-    if (open && width === null && !reduced) return
-    if (reduced || width === null || width === 0) {
+    if (open && !reduced && !canAnimate) return
+    if (reduced || !canAnimate) {
       progress.stopAnimation()
       progress.setValue(open ? 0 : 1)
       if (!open) finish()
@@ -67,6 +73,6 @@ export const useNativePanelMotion = (open: boolean, width: number | null) => {
       generation.current++
       animation.stop()
     }
-  }, [open, width, reduced, progress])
-  return { present: open || retained, progress, reduced }
+  }, [open, canAnimate, reduced, progress])
+  return { present, overlay, progress, reduced }
 }

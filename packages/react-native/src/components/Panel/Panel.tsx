@@ -20,7 +20,6 @@ import {
   type TNativeFloatingWindowDismiss,
 } from "../../overlays/floating/NativeFloatingLayerHost"
 import { OverlayParentContext } from "../../overlays/NativeOverlayProvider"
-import { useOverlay } from "../../overlays/useOverlay"
 import { useNativeTheme } from "../../theme"
 import { getNativeButtonContent } from "../Button/content"
 import { NativeContentContext } from "../NativeContentContext"
@@ -68,7 +67,10 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
   const returnFocus = useNativePanelReturnFocus(open, props.restoreFocusRef)
   const motion = useNativePanelMotion(open, width)
   const slide = (props.animationMode ?? PANEL_ANIMATION__SLIDE) === PANEL_ANIMATION__SLIDE
-  const overlay = useOverlay(motion.present, true)
+  const { overlay } = motion
+  useLayoutEffect(() => {
+    if (!overlay.mounted) setWidth(null)
+  }, [overlay.mounted])
   useLayoutEffect(() => returnFocus(overlay.mounted))
   const dismiss = useRef<TNativeFloatingWindowDismiss | null>(null)
   const styles = getNativePanelStyles(props, theme, viewport?.width ?? window.width)
@@ -233,7 +235,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                               Number.isFinite(next) &&
                               next >= 0
                             )
-                              setWidth(next)
+                              setWidth(next > 0 ? next : null)
                           }}
                           style={[
                             appearance.view,
