@@ -331,6 +331,7 @@ it("uses measured signed translation and retires an interrupted exit callback", 
   expect(runs).toHaveLength(0)
   await layout(275)
   expect(row()).toHaveStyle({ transform: [{ translateX: -275 }] })
+  expect(row("panel-overlay-body").props.needsOffscreenAlphaCompositing).toBe(false)
   expect(runs.at(-1)?.config).toMatchObject({ toValue: 0, duration: 250, useNativeDriver: true })
   await rerender(wrap({ isOpen: false }))
   const exiting = runs.at(-1)!
@@ -358,6 +359,7 @@ it("fades only the panel contents, preserves authored opacity and reverses the s
   await layout(275)
   expect(row("panel-window").props.animationType).toBe("none")
   expect(row("panel-overlay-body")).toHaveStyle({ opacity: 0 })
+  expect(row("panel-overlay-body").props.needsOffscreenAlphaCompositing).toBe(true)
   expect(row()).toHaveStyle({ opacity: 0.7 })
   expect(StyleSheet.flatten(row().props.style).transform).toBeUndefined()
   await act(() => progress?.setValue(0.5))

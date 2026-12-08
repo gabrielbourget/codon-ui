@@ -191,6 +191,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                     </View>
                     <Animated.View
                       testID={`${identity}-overlay-body`}
+                      needsOffscreenAlphaCompositing={!slide}
                       collapsable={false}
                       accessible={false}
                       pointerEvents="box-none"

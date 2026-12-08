@@ -4788,7 +4788,7 @@
           "targetRole": "utils",
           "targetPath": "native/src/components/Panel/Panel.tsx",
           "role": "source",
-          "contentHash": "sha256:a334626100d04960fba71bfe29b8fcb12a27bc2f65f0bc9df73737ebd662fe19"
+          "contentHash": "sha256:24a81b52d86994cba96054b442d30cb7fa2456ecb433ed97b614af918c9e1dc6"
         }
       ],
       "registryDependencies": [],
