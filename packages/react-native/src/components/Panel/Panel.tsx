@@ -33,13 +33,12 @@ import { getNativePanelOverlayLayout } from "./overlayLayout"
 import { NativePanelSurface } from "./PanelSurface"
 import type { TPanelBorderBox } from "./radii"
 import { getNativePanelStyles } from "./styles"
-import type { TNativePanelProps } from "./types"
+import { PANEL_ANIMATION__SLIDE, type TNativePanelProps } from "./types"
 
 const AnimatedOverlayHost = Animated.createAnimatedComponent(CUIOverlayHost)
 // Pinned AnimatedProps accepts every AnimatedNode; its custom-number type names only two subclasses.
 type TOverlayPaintOpacity = ComponentProps<typeof AnimatedOverlayHost>["paintOpacity"]
 
-// Private until the complete inherited contract and real backdrop renderer have passed acceptance.
 export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
   const theme = useNativeTheme()
   const window = useWindowDimensions()
@@ -68,6 +67,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
   const open = props.isOpen ?? false
   const returnFocus = useNativePanelReturnFocus(open, props.restoreFocusRef)
   const motion = useNativePanelMotion(open, width)
+  const slide = (props.animationMode ?? PANEL_ANIMATION__SLIDE) === PANEL_ANIMATION__SLIDE
   const overlay = useOverlay(motion.present, true)
   useLayoutEffect(() => returnFocus(overlay.mounted))
   const dismiss = useRef<TNativeFloatingWindowDismiss | null>(null)
@@ -189,12 +189,15 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                         }}
                       />
                     </View>
-                    <View
+                    <Animated.View
                       testID={`${identity}-overlay-body`}
                       collapsable={false}
                       accessible={false}
                       pointerEvents="box-none"
-                      style={{ flexGrow: 1, flexShrink: 1 }}
+                      style={[
+                        { flexGrow: 1, flexShrink: 1 },
+                        !slide && { opacity: motion.progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
+                      ]}
                     >
                       <NativeTextStyleProvider style={appearance.text}>
                         <NativePanelSurface
@@ -233,7 +236,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                           }}
                           style={[
                             appearance.view,
-                            {
+                            slide && {
                               transform: [
                                 {
                                   translateX: motion.progress.interpolate({
@@ -258,7 +261,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                           </NativeContentContext.Provider>
                         </NativePanelSurface>
                       </NativeTextStyleProvider>
-                    </View>
+                    </Animated.View>
                   </AnimatedOverlayHost>
                 </View>
               </NativeFloatingWindowHost>

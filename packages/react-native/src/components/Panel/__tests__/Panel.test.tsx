@@ -6,7 +6,7 @@ import { Button, NativeOverlayProvider, NativeThemeProvider, Text, type TNativeB
 import { NativeBackdropHost } from "../../../overlays/backdrop/NativeBackdropHost"
 import { NativeFloatingScopeContext } from "../../../overlays/floating/scope"
 import { Panel } from "../Panel"
-import type { TNativePanelProps } from "../types"
+import { PANEL_ANIMATION__FADE, type TNativePanelProps } from "../types"
 
 import { PanelFixture } from "./fixtures/PanelFixture"
 
@@ -297,6 +297,7 @@ it.each([
   { width: -1 },
   { horizontalGap: Infinity },
   { position: "top" },
+  { animationMode: "vertical" },
   { backgroundColor: "var(--bad)" },
   { overlayBlur: "true" },
 ])("rejects unsupported native values %p", async (props) => {
@@ -340,6 +341,33 @@ it("uses measured signed translation and retires an interrupted exit callback", 
   expect(row()).toHaveStyle({ transform: [{ translateX: 275 }] })
   await act(() => exiting.finish?.({ finished: true }))
   expect(row("panel-window").props.visible).toBe(true)
+})
+
+it("fades only the panel contents, preserves authored opacity and reverses the same transition on exit", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  let progress: Animated.Value | undefined
+  const runs: Animated.TimingAnimationConfig[] = []
+  jest.spyOn(Animated, "timing").mockImplementation((value, config) => {
+    progress = value as Animated.Value
+    runs.push(config)
+    return { start: jest.fn(), stop: jest.fn(), reset: jest.fn() }
+  })
+  const props = { animationMode: PANEL_ANIMATION__FADE, style: { opacity: 0.7 } } satisfies Partial<TNativePanelProps>
+  const { rerender } = await render(wrap(props))
+  await show()
+  await layout(275)
+  expect(row("panel-window").props.animationType).toBe("none")
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 0 })
+  expect(row()).toHaveStyle({ opacity: 0.7 })
+  expect(StyleSheet.flatten(row().props.style).transform).toBeUndefined()
+  await act(() => progress?.setValue(0.5))
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 0.5 })
+  expect(StyleSheet.flatten(row("panel-backdrop").props.style).opacity).toBeUndefined()
+  await act(() => progress?.setValue(0))
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 1 })
+  await rerender(wrap({ ...props, isOpen: false }))
+  expect(runs.at(-1)).toMatchObject({ toValue: 1, duration: 250, useNativeDriver: true })
+  expect(row().props.pointerEvents).toBe("none")
 })
 
 it("retains dark theme surface/shadow values without altering the palette", async () => {

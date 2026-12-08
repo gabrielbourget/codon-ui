@@ -8,7 +8,7 @@ import { validateNativeFontWeight } from "../nativeTextStyle"
 
 import { resolvePanelBoxShadow } from "./appearanceValues"
 import { resolvePanelFilters } from "./filters"
-import { AVAILABLE_PANEL_POSITIONS, type TNativePanelProps } from "./types"
+import { AVAILABLE_PANEL_ANIMATIONS, AVAILABLE_PANEL_POSITIONS, type TNativePanelProps } from "./types"
 
 const TEXT_FIELDS = [
   "color",
@@ -39,6 +39,8 @@ export const getNativePanelStyles = (props: TNativePanelProps, theme: TNativeThe
   validateNativeDisplayDimension(props.width, "Panel", "width")
   validateNativeDisplayDimension(props.height, "Panel", "height")
   validateNativeColor(props.backgroundColor, "Panel", "backgroundColor")
+  if (props.animationMode !== undefined && !AVAILABLE_PANEL_ANIMATIONS.includes(props.animationMode))
+    throw new TypeError("Panel: unsupported animationMode")
   if (props.position !== undefined && !AVAILABLE_PANEL_POSITIONS.includes(props.position))
     throw new TypeError("Panel: unsupported position")
   if (props.panelGeometry !== undefined && !AVAILABLE_CORNER_GEOMETRY_CODES.includes(props.panelGeometry))
