@@ -68,9 +68,11 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
   const motion = useNativePanelMotion(open, width)
   const slide = (props.animationMode ?? PANEL_ANIMATION__SLIDE) === PANEL_ANIMATION__SLIDE
   const { overlay } = motion
+  // A queued reopen can follow native dismissal without an unmounted React render.
+  const layoutOwner = overlay.visible ? overlay.presentationId : null
   useLayoutEffect(() => {
-    if (!overlay.mounted) setWidth(null)
-  }, [overlay.mounted])
+    setWidth(null)
+  }, [layoutOwner])
   useLayoutEffect(() => returnFocus(overlay.mounted))
   const dismiss = useRef<TNativeFloatingWindowDismiss | null>(null)
   const styles = getNativePanelStyles(props, theme, viewport?.width ?? window.width)
@@ -91,10 +93,10 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
   const overlayLayout = getNativePanelOverlayLayout(styles)
   const identity = props.testID ?? props["data-testid"] ?? "panel"
   const label = props.accessibilityLabel ?? props["aria-label"]
-  const current = useRef({ props, open, live: true })
+  const current = useRef({ props, open, layoutOwner, live: true })
   useInsertionEffect(() => {
-    current.current = { props, open, live: true }
-  }, [props, open])
+    current.current = { props, open, layoutOwner, live: true }
+  }, [props, open, layoutOwner])
   useInsertionEffect(
     () => () => {
       current.current.live = false
@@ -204,6 +206,7 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                     >
                       <NativeTextStyleProvider style={appearance.text}>
                         <NativePanelSurface
+                          key={overlay.presentationId}
                           ref={ref}
                           open={open}
                           ready={width !== null && overlay.active}
@@ -232,6 +235,8 @@ export const Panel = forwardRef<View, TNativePanelProps>((props, ref) => {
                             if (
                               current.current.live &&
                               current.current.props === props &&
+                              layoutOwner !== null &&
+                              current.current.layoutOwner === layoutOwner &&
                               Number.isFinite(next) &&
                               next >= 0
                             )

@@ -346,6 +346,64 @@ it("keeps the measured entry offscreen until the native window is shown on first
   expect(runs.filter((run) => run.target === 0)).toHaveLength(2)
 })
 
+it("waits for fresh surface geometry when a reopen is queued behind native dismissal", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const targets: number[] = []
+  let complete: ((result: { finished: boolean }) => void) | undefined
+  jest.spyOn(Animated, "timing").mockImplementation((_value, config) => ({
+    start: (finish) => {
+      targets.push(config.toValue as number)
+      complete = finish
+    },
+    stop: jest.fn(),
+    reset: jest.fn(),
+  }))
+  const opened = wrap()
+  const { rerender } = await render(opened)
+  await show()
+  await layout(312)
+  const oldLayout = row().props.onLayout
+  const dismissed = row("panel-window").props.onDismiss
+  await rerender(wrap({ isOpen: false }))
+  await act(() => complete?.({ finished: true }))
+  await rerender(opened)
+  await act(() => dismissed())
+  await show()
+  expect(targets).toEqual([0, 1])
+
+  const stale = { nativeEvent: { layout: { x: 0, y: 0, width: 99, height: 500 } } }
+  await act(() => oldLayout(stale))
+  await layout(0)
+  expect(targets).toEqual([0, 1])
+  await layout(280)
+  expect(targets).toEqual([0, 1, 0])
+  await act(() => oldLayout(stale))
+  expect(row()).toHaveStyle({ transform: [{ translateX: -280 }] })
+})
+
+it.each(["ios", "android"] as const)(
+  "retires a cancelled presentation before its initial motion preference resolves on %s",
+  async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform)
+    let resolvePreference!: (value: boolean) => void
+    jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolvePreference = resolve
+      }),
+    )
+    const timing = jest.spyOn(Animated, "timing")
+    const { rerender } = await render(wrap())
+    const { onShow, onDismiss } = row("panel-window").props
+    await layout(312)
+    await rerender(wrap({ isOpen: false }))
+    await act(() => onShow())
+    await act(() => resolvePreference(false))
+    expect(timing).not.toHaveBeenCalled()
+    if (Platform.OS === "ios") await act(() => onDismiss())
+    expect(screen.queryByTestId("panel", { includeHiddenElements: true })).toBeNull()
+  },
+)
+
 it("cancels an unshown panel without starting an exit or reviving a late entry", async () => {
   jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
   const timing = jest.spyOn(Animated, "timing")

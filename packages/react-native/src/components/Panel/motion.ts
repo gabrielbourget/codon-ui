@@ -51,9 +51,8 @@ export const useNativePanelMotion = (open: boolean, width: number | null) => {
     const finish = () => {
       if (live.current && generation.current === epoch && !committedOpen.current) setRetained(false)
     }
-    if (reduced === null) return
-    if (open && !reduced && !canAnimate) return
-    if (reduced || !canAnimate) {
+    if (open && (reduced === null || (!reduced && !canAnimate))) return
+    if (reduced !== false || !canAnimate) {
       progress.stopAnimation()
       progress.setValue(open ? 0 : 1)
       if (!open) finish()
