@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native"
 import { AccessibilityInfo, Animated } from "react-native"
 
+import { NativeOverlayProvider } from "../../../overlays/NativeOverlayProvider"
 import { useNativePanelMotion } from "../motion"
 
 const preferences: {
@@ -22,6 +23,7 @@ it("lets a live Reduce Motion change beat a late initial query and finish exit w
   })
   const timing = jest.spyOn(Animated, "timing")
   const { result, rerender } = await renderHook(({ open }: { open: boolean }) => useNativePanelMotion(open, 200), {
+    wrapper: NativeOverlayProvider,
     initialProps: { open: true },
   })
   await act(() => changed(true))
@@ -35,6 +37,7 @@ it("fails a missing preference query toward static presentation", async () => {
   jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockRejectedValue(new Error("unavailable"))
   const timing = jest.spyOn(Animated, "timing")
   const { result, rerender } = await renderHook(({ open }: { open: boolean }) => useNativePanelMotion(open, 0), {
+    wrapper: NativeOverlayProvider,
     initialProps: { open: true },
   })
   await rerender({ open: false })
@@ -53,12 +56,14 @@ it("waits for a measured entry, retires callbacks on unmount and never starts fr
     stop,
     reset: jest.fn(),
   })
-  const { rerender, unmount } = await renderHook(
+  const { result, rerender, unmount } = await renderHook(
     ({ open, width }: { open: boolean; width: number | null }) => useNativePanelMotion(open, width),
-    { initialProps: { open: true, width: null } },
+    { wrapper: NativeOverlayProvider, initialProps: { open: true, width: null } },
   )
   expect(timing).not.toHaveBeenCalled()
   await rerender({ open: true, width: 320 })
+  expect(timing).not.toHaveBeenCalled()
+  await act(() => result.current.overlay.shown())
   expect(timing).toHaveBeenCalledTimes(1)
   await rerender({ open: false, width: 320 })
   await unmount()

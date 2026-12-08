@@ -4,6 +4,7 @@ type TEntry = {
   leaf: boolean
   requested: boolean
   phase: TPhase
+  presentationId: number
 }
 
 // Per-provider ownership only. Native windows stay at their original React locations.
@@ -38,8 +39,12 @@ export const createOverlayRegistry = () => {
     if (last && !effective(last) && entries.get(last)!.phase !== "presenting") entries.get(last)!.phase = "closing"
     if (chain.some((id) => entries.get(id)?.phase === "closing")) return
     const parent = last ? entries.get(last)! : undefined
-    const next = branches.get(last ?? null)
-    if (next && (!parent || parent.phase === "shown")) entries.get(next)!.phase = "presenting"
+    const nextId = branches.get(last ?? null)
+    const next = nextId ? entries.get(nextId) : undefined
+    if (next && (!parent || parent.phase === "shown")) {
+      next.phase = "presenting"
+      next.presentationId++
+    }
   }
   const publish = () => {
     advance()
@@ -53,7 +58,7 @@ export const createOverlayRegistry = () => {
     },
     snapshot: () => revision,
     register: (id: string, parent: string | null, leaf: boolean, requested: boolean, notify = true) => {
-      entries.set(id, { parent, leaf, requested, phase: "idle" })
+      entries.set(id, { parent, leaf, requested, phase: "idle", presentationId: 0 })
       if (notify) publish()
     },
     request: (id: string, requested: boolean, notify = true) => {
@@ -80,11 +85,14 @@ export const createOverlayRegistry = () => {
       return true
     },
     state: (id: string) => {
-      const phase = entries.get(id)?.phase ?? "idle"
+      const entry = entries.get(id)
+      const phase = entry?.phase ?? "idle"
       const chain = live()
       return {
         visible: phase === "presenting" || phase === "shown",
         mounted: phase !== "idle",
+        presented: phase === "shown",
+        presentationId: entry?.presentationId ?? 0,
         closing: phase === "closing",
         active: phase === "shown" && effective(id) && chain.at(-1) === id,
         covered: chain.includes(id) && chain.at(-1) !== id,

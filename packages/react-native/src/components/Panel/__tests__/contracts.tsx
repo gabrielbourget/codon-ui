@@ -1,7 +1,7 @@
 import { createRef } from "react"
 import type { TextInput, View } from "react-native"
 
-import { Panel } from "../../.."
+import { AVAILABLE_PANEL_ANIMATIONS, PANEL_ANIMATION__FADE, Panel, type TNativePanelAnimation } from "../../.."
 import type { TNativePanelProps } from "../../.."
 
 const props: TNativePanelProps = {
@@ -9,6 +9,7 @@ const props: TNativePanelProps = {
   isOpen: false,
   width: 0,
   height: "100%",
+  animationMode: PANEL_ANIMATION__FADE,
   horizontalGap: -10,
   panelGeometry: "round",
   overlayBlur: true,
@@ -18,6 +19,9 @@ const props: TNativePanelProps = {
     void original
   },
 }
+export const validModes: readonly TNativePanelAnimation[] = AVAILABLE_PANEL_ANIMATIONS
+// @ts-expect-error the panel only supports its named motion modes
+export const UnsupportedMotion = <Panel {...props} animationMode="vertical" />
 export const ValidPanel = <Panel {...props} />
 export const NativeFocusPanel = (
   <Panel

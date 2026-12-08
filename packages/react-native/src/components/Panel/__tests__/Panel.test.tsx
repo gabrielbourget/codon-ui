@@ -6,7 +6,7 @@ import { Button, NativeOverlayProvider, NativeThemeProvider, Text, type TNativeB
 import { NativeBackdropHost } from "../../../overlays/backdrop/NativeBackdropHost"
 import { NativeFloatingScopeContext } from "../../../overlays/floating/scope"
 import { Panel } from "../Panel"
-import type { TNativePanelProps } from "../types"
+import { PANEL_ANIMATION__FADE, type TNativePanelProps } from "../types"
 
 import { PanelFixture } from "./fixtures/PanelFixture"
 
@@ -297,6 +297,7 @@ it.each([
   { width: -1 },
   { horizontalGap: Infinity },
   { position: "top" },
+  { animationMode: "vertical" },
   { backgroundColor: "var(--bad)" },
   { overlayBlur: "true" },
 ])("rejects unsupported native values %p", async (props) => {
@@ -305,6 +306,113 @@ it.each([
 
 it("requires real blur capability rather than silently accepting an unblurred fallback", async () => {
   await expect(render(wrap({ overlayBlur: true }))).rejects.toThrow("backdropAdapter")
+})
+
+it("keeps the measured entry offscreen until the native window is shown on first open and reopen", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const runs: { target: number; finish?: (result: { finished: boolean }) => void }[] = []
+  jest.spyOn(Animated, "timing").mockImplementation((_value, config) => {
+    const run = {
+      target: config.toValue as number,
+      finish: undefined as ((result: { finished: boolean }) => void) | undefined,
+    }
+    runs.push(run)
+    return {
+      start: (finish) => {
+        run.finish = finish
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    }
+  })
+  const { rerender } = await render(wrap())
+  await layout(312)
+  expect(runs).toHaveLength(0)
+  expect(row()).toHaveStyle({ transform: [{ translateX: -312 }] })
+
+  await show()
+  expect(runs.map((run) => run.target)).toEqual([0])
+  const dismissed = row("panel-window").props.onDismiss
+  await rerender(wrap({ isOpen: false }))
+  const exit = runs.at(-1)!
+  expect(exit.target).toBe(1)
+  await act(() => exit.finish?.({ finished: true }))
+  if (Platform.OS === "ios") await act(() => dismissed())
+
+  await rerender(wrap())
+  await layout(312)
+  expect(runs.filter((run) => run.target === 0)).toHaveLength(1)
+  await show()
+  expect(runs.filter((run) => run.target === 0)).toHaveLength(2)
+})
+
+it("waits for fresh surface geometry when a reopen is queued behind native dismissal", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const targets: number[] = []
+  let complete: ((result: { finished: boolean }) => void) | undefined
+  jest.spyOn(Animated, "timing").mockImplementation((_value, config) => ({
+    start: (finish) => {
+      targets.push(config.toValue as number)
+      complete = finish
+    },
+    stop: jest.fn(),
+    reset: jest.fn(),
+  }))
+  const opened = wrap()
+  const { rerender } = await render(opened)
+  await show()
+  await layout(312)
+  const oldLayout = row().props.onLayout
+  const dismissed = row("panel-window").props.onDismiss
+  await rerender(wrap({ isOpen: false }))
+  await act(() => complete?.({ finished: true }))
+  await rerender(opened)
+  await act(() => dismissed())
+  await show()
+  expect(targets).toEqual([0, 1])
+
+  const stale = { nativeEvent: { layout: { x: 0, y: 0, width: 99, height: 500 } } }
+  await act(() => oldLayout(stale))
+  await layout(0)
+  expect(targets).toEqual([0, 1])
+  await layout(280)
+  expect(targets).toEqual([0, 1, 0])
+  await act(() => oldLayout(stale))
+  expect(row()).toHaveStyle({ transform: [{ translateX: -280 }] })
+})
+
+it.each(["ios", "android"] as const)(
+  "retires a cancelled presentation before its initial motion preference resolves on %s",
+  async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform)
+    let resolvePreference!: (value: boolean) => void
+    jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolvePreference = resolve
+      }),
+    )
+    const timing = jest.spyOn(Animated, "timing")
+    const { rerender } = await render(wrap())
+    const { onShow, onDismiss } = row("panel-window").props
+    await layout(312)
+    await rerender(wrap({ isOpen: false }))
+    await act(() => onShow())
+    await act(() => resolvePreference(false))
+    expect(timing).not.toHaveBeenCalled()
+    if (Platform.OS === "ios") await act(() => onDismiss())
+    expect(screen.queryByTestId("panel", { includeHiddenElements: true })).toBeNull()
+  },
+)
+
+it("cancels an unshown panel without starting an exit or reviving a late entry", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  const timing = jest.spyOn(Animated, "timing")
+  const { rerender } = await render(wrap())
+  const shown = row("panel-window").props.onShow
+  await layout(312)
+  await rerender(wrap({ isOpen: false }))
+  await act(() => shown())
+  expect(timing).not.toHaveBeenCalled()
 })
 
 it("uses measured signed translation and retires an interrupted exit callback", async () => {
@@ -327,9 +435,11 @@ it("uses measured signed translation and retires an interrupted exit callback", 
   })
   const { rerender } = await render(wrap())
   await show()
+  await layout(0)
   expect(runs).toHaveLength(0)
   await layout(275)
   expect(row()).toHaveStyle({ transform: [{ translateX: -275 }] })
+  expect(row("panel-overlay-body").props.needsOffscreenAlphaCompositing).toBe(false)
   expect(runs.at(-1)?.config).toMatchObject({ toValue: 0, duration: 250, useNativeDriver: true })
   await rerender(wrap({ isOpen: false }))
   const exiting = runs.at(-1)!
@@ -340,6 +450,34 @@ it("uses measured signed translation and retires an interrupted exit callback", 
   expect(row()).toHaveStyle({ transform: [{ translateX: 275 }] })
   await act(() => exiting.finish?.({ finished: true }))
   expect(row("panel-window").props.visible).toBe(true)
+})
+
+it("fades only the panel contents, preserves authored opacity and reverses the same transition on exit", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
+  let progress: Animated.Value | undefined
+  const runs: Animated.TimingAnimationConfig[] = []
+  jest.spyOn(Animated, "timing").mockImplementation((value, config) => {
+    progress = value as Animated.Value
+    runs.push(config)
+    return { start: jest.fn(), stop: jest.fn(), reset: jest.fn() }
+  })
+  const props = { animationMode: PANEL_ANIMATION__FADE, style: { opacity: 0.7 } } satisfies Partial<TNativePanelProps>
+  const { rerender } = await render(wrap(props))
+  await show()
+  await layout(275)
+  expect(row("panel-window").props.animationType).toBe("none")
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 0 })
+  expect(row("panel-overlay-body").props.needsOffscreenAlphaCompositing).toBe(true)
+  expect(row()).toHaveStyle({ opacity: 0.7 })
+  expect(StyleSheet.flatten(row().props.style).transform).toBeUndefined()
+  await act(() => progress?.setValue(0.5))
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 0.5 })
+  expect(StyleSheet.flatten(row("panel-backdrop").props.style).opacity).toBeUndefined()
+  await act(() => progress?.setValue(0))
+  expect(row("panel-overlay-body")).toHaveStyle({ opacity: 1 })
+  await rerender(wrap({ ...props, isOpen: false }))
+  expect(runs.at(-1)).toMatchObject({ toValue: 1, duration: 250, useNativeDriver: true })
+  expect(row().props.pointerEvents).toBe("none")
 })
 
 it("retains dark theme surface/shadow values without altering the palette", async () => {
